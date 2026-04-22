@@ -1,0 +1,21 @@
+{
+  "name": "crm-gbb-agro-2026",
+  "version": "1.0.0",
+  "description": "CRM pour GBb Agro - Gestion commerciale avec Firebase",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "init-db": "node scripts/initFirestore.js"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "firebase": "^10.7.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.0.0",
+    "vite": "^4.0.0"
+  }
+}

@@ -1,0 +1,87 @@
+import React from "react";
+import { StatCard } from "../../components/common/StatCard";
+import { Icon } from "../../components/common/Icon";
+import { formatCFA } from "../../utils/formats";
+
+export function FinancesPage() {
+  // Données vides au départ
+  const commandes = [];
+  const ambassadeurs = [];
+
+  const totalCA = commandes.filter(c => c.status === "livrée").reduce((s, c) => s + c.montant, 0);
+  const caMonth = commandes.filter(c => c.status === "livrée" && c.date >= new Date().toISOString().split("T")[0].slice(0, 7)).reduce((s, c) => s + c.montant, 0);
+  const enCredit = ambassadeurs.reduce((s, a) => s + (a.totalDû - a.montantPayé), 0);
+  const creditTotal = ambassadeurs.reduce((s, a) => s + a.totalDû, 0);
+  const creditRecouv = ambassadeurs.reduce((s, a) => s + a.montantPayé, 0);
+  const enAttenteMontant = commandes.filter(c => c.status === "en_attente").reduce((s, c) => s + c.montant, 0);
+
+  return (
+    <div>
+      <div className="page-title">Finances</div>
+      <div className="page-sub">Vue financière complète</div>
+
+      <div className="grid-4" style={{ marginBottom: 24 }}>
+        <StatCard label="CA Total" value={formatCFA(totalCA)} sub="toutes livraisons" color="gold" icon="wallet" />
+        <StatCard label="CA Ce Mois" value={formatCFA(caMonth)} color="green" />
+        <StatCard label="CA Cette Semaine" value={formatCFA(0)} color="blue" />
+        <StatCard label="Créances (non recouvrées)" value={formatCFA(enCredit)} sub="ambassadeurs" color="red" />
+      </div>
+
+      <div className="grid-3" style={{ marginBottom: 24 }}>
+        <div className="card">
+          <div className="card-title">Commandes Livrées</div>
+          <div style={{ fontSize: 32, fontWeight: 800, fontFamily: "Space Mono", color: "var(--green)" }}>
+            {formatCFA(totalCA)}
+          </div>
+          <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 4 }}>
+            {commandes.filter(c => c.status === "livrée").length} commandes
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-title">Commandes En Attente</div>
+          <div style={{ fontSize: 32, fontWeight: 800, fontFamily: "Space Mono", color: "var(--orange)" }}>
+            {formatCFA(enAttenteMontant)}
+          </div>
+          <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 4 }}>
+            {commandes.filter(c => c.status === "en_attente").length} commandes
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-title">Crédit Total Octroyé</div>
+          <div style={{ fontSize: 32, fontWeight: 800, fontFamily: "Space Mono", color: "var(--blue)" }}>
+            {formatCFA(creditTotal)}
+          </div>
+          <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 4 }}>
+            Recouvré: {formatCFA(creditRecouv)}
+          </div>
+          <div className="progress-bar">
+            <div className="progress-fill" style={{ width: `${creditTotal > 0 ? (creditRecouv / creditTotal) * 100 : 0}%`, background: "var(--blue)" }} />
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="section-title">Détail Crédit Ambassadeurs</div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ambassadeur</th><th>Crédit Accordé</th><th>Montant Payé</th>
+                <th>Restant</th><th>% Recouvré</th><th>Échéance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ambassadeurs.length === 0 && (
+                <tr>
+                  <td colSpan="6">
+                    <div className="empty">Aucun ambassadeur</div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
