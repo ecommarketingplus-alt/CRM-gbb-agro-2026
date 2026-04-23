@@ -3,55 +3,71 @@ import { StatCard } from "../../components/common/StatCard";
 import { Modal } from "../../components/common/Modal";
 import { Icon } from "../../components/common/Icon";
 import { ZONES } from "../../data/constants";
-import { useClients } from "../../hooks/useClients";
+import { db } from "../../config/firebase";
+import { collection, addDoc, getDocs, deleteDoc, doc, Timestamp } from "firebase/firestore";
 
 export function ClientsPage({ currentUser }) {
   const [modal, setModal] = useState(false);
   const [search, setSearch] = useState("");
+  const [clients, setClients] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: "", contact: "", type: "grossiste_cash", zone: ZONES[0] });
 
-  const { getAllClients, addClient, deleteClient, countByType } = useClients();
-  const [clients, setClients] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [counts, setCounts] = useState({ grossiste_cash: 0, particulier: 0 });
-
-  const loadData = async () => {
+  // Charger les clients
+  const loadClients = async () => {
+    setLoading(true);
     try {
-      setIsLoading(true);
-      const data = await getAllClients();
-      setClients(data || []);
-      const typeCounts = await countByType();
-      setCounts(typeCounts);
-    } catch (err) {
-      console.error("Error loading clients:", err);
+      const querySnapshot = await getDocs(collection(db, "clients"));
+      const data = [];
+      querySnapshot.forEach((doc) => {
+        data.push({ id: doc.id, ...doc.data() });
+      });
+      setClients(data);
+    } catch (error) {
+      console.error("Erreur chargement clients:", error);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
+    loadClients();
   }, []);
 
-  const filtered = clients.filter(c =>
-    c.name.toLowerCase().includes(search.toLowerCase()) ||
-    c.contact.includes(search)
-  );
-
+  // Ajouter un client
   const handleAdd = async () => {
+    if (!form.name || !form.contact) {
+      alert("Veuillez remplir tous les champs");
+      return;
+    }
+
     try {
       const newClient = {
         ...form,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        commercialId: currentUser?.role === "commercial" ? currentUser.id : null,
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now()
       };
-      await addClient(newClient);
-      await loadData();
+      await addDoc(collection(db, "clients"), newClient);
+      await loadClients();
       setModal(false);
       setForm({ name: "", contact: "", type: "grossiste_cash", zone: ZONES[0] });
     } catch (error) {
-      console.error("Error adding client:", error);
+      console.error("Erreur ajout client:", error);
+      alert("Erreur lors de l'ajout: " + error.message);
     }
+  };
+
+  // Filtrer les clients
+  const filtered = clients.filter(c =>
+    c.name?.toLowerCase().includes(search.toLowerCase()) ||
+    c.contact?.includes(search)
+  );
+
+  // Compter par type
+  const counts = {
+    grossiste_cash: clients.filter(c => c.type === "grossiste_cash").length,
+    particulier: clients.filter(c => c.type === "particulier").length
   };
 
   return (
@@ -91,31 +107,30 @@ export function ClientsPage({ currentUser }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(cl => (
-                <tr key={cl.id}>
-                  <td style={{ fontWeight: 600, color: "var(--text)" }}>{cl.name}</td>
-                  <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>
-                    <Icon name="phone" size={12} /> {cl.contact}
-                  </td>
-                  <td>
-                    <span className={`badge ${cl.type === "grossiste_cash" ? "badge-blue" : "badge-purple"}`}>
-                      {cl.type === "grossiste_cash" ? "Grossiste" : "Particulier"}
-                    </span>
-                  </td>
-                  <td><span className="badge badge-gray">{cl.zone}</span></td>
-                  <td>
-                    <button className="btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }}>
-                      <Icon name="eye" size={13} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan="5">
-                    <div className="empty">Aucun client trouvé</div>
-                  </td>
-                </tr>
+              {loading ? (
+                <tr><td colSpan="5"><div className="empty">Chargement...</div></td></tr>
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan="5"><div className="empty">Aucun client trouvé</div></td></tr>
+              ) : (
+                filtered.map(cl => (
+                  <tr key={cl.id}>
+                    <td style={{ fontWeight: 600, color: "var(--text)" }}>{cl.name}</td>
+                    <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>
+                      <Icon name="phone" size={12} /> {cl.contact}
+                    </td>
+                    <td>
+                      <span className={`badge ${cl.type === "grossiste_cash" ? "badge-blue" : "badge-purple"}`}>
+                        {cl.type === "grossiste_cash" ? "Grossiste" : "Particulier"}
+                      </span>
+                    </td>
+                    <td><span className="badge badge-gray">{cl.zone}</span></td>
+                    <td>
+                      <button className="btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }}>
+                        <Icon name="eye" size={13} />
+                      </button>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
@@ -129,7 +144,7 @@ export function ClientsPage({ currentUser }) {
         </div>
         <div className="form-group">
           <label className="form-label">Contact</label>
-          <input className="form-input" value={form.contact} placeholder="+221 77 XXX XXXX" onChange={e => setForm({ ...form, contact: e.target.value })} />
+          <input className="form-input" value={form.contact} placeholder="+225 77 XXX XXXX" onChange={e => setForm({ ...form, contact: e.target.value })} />
         </div>
         <div className="form-group">
           <label className="form-label">Type</label>

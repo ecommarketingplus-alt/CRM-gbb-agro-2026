@@ -2,56 +2,95 @@ import React, { useState, useEffect } from "react";
 import { StatCard } from "../../components/common/StatCard";
 import { Modal } from "../../components/common/Modal";
 import { Icon } from "../../components/common/Icon";
-import { Badge } from "../../components/common/Badge";
 import { ZONES } from "../../data/constants";
-import { useProspects } from "../../hooks/useProspects";
+import { db } from "../../config/firebase";
+import { collection, addDoc, getDocs, updateDoc, doc, Timestamp } from "firebase/firestore";
 
 export function ProspectsPage({ currentUser }) {
   const [modal, setModal] = useState(false);
+  const [prospects, setProspects] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: "", contact: "", source: "terrain", zone: ZONES[0] });
 
-  const { getAllProspects, addProspect, countBySource, countByStatus } = useProspects();
-  const [prospects, setProspects] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [sourceCounts, setSourceCounts] = useState({ terrain: 0, ads: 0 });
-  const [statusCounts, setStatusCounts] = useState({ en_cours: 0, converti: 0 });
-
-  const loadData = async () => {
+  // Charger les prospects
+  const loadProspects = async () => {
+    setLoading(true);
     try {
-      setIsLoading(true);
-      const [prospectsData, src, sts] = await Promise.all([
-        getAllProspects(),
-        countBySource(),
-        countByStatus()
-      ]);
-
-      setProspects(prospectsData || []);
-      setSourceCounts(src);
-      setStatusCounts(sts);
-    } catch (err) {
-      console.error("Error loading prospects:", err);
+      const querySnapshot = await getDocs(collection(db, "prospects"));
+      const data = [];
+      querySnapshot.forEach((doc) => {
+        data.push({ id: doc.id, ...doc.data() });
+      });
+      setProspects(data);
+    } catch (error) {
+      console.error("Erreur chargement prospects:", error);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
+    loadProspects();
   }, []);
 
+  // Ajouter un prospect
   const handleAdd = async () => {
+    if (!form.name || !form.contact) {
+      alert("Veuillez remplir tous les champs");
+      return;
+    }
+
     try {
       const newProspect = {
         ...form,
-        commercialId: currentUser?.id
+        commercialId: currentUser?.id || null,
+        status: "en_cours",
+        date: new Date().toISOString().split("T")[0],
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now()
       };
-      await addProspect(newProspect);
-      await loadData();
+      await addDoc(collection(db, "prospects"), newProspect);
+      await loadProspects();
       setModal(false);
       setForm({ name: "", contact: "", source: "terrain", zone: ZONES[0] });
     } catch (error) {
-      console.error("Error adding prospect:", error);
+      console.error("Erreur ajout prospect:", error);
+      alert("Erreur lors de l'ajout");
     }
+  };
+
+  // Convertir en client
+  const convertToClient = async (prospect) => {
+    try {
+      await updateDoc(doc(db, "prospects", prospect.id), {
+        status: "converti",
+        convertedAt: Timestamp.now()
+      });
+      
+      const newClient = {
+        name: prospect.name,
+        contact: prospect.contact,
+        type: "grossiste_cash",
+        zone: prospect.zone,
+        commercialId: prospect.commercialId,
+        prospectId: prospect.id,
+        createdAt: Timestamp.now()
+      };
+      await addDoc(collection(db, "clients"), newClient);
+      await loadProspects();
+    } catch (error) {
+      console.error("Erreur conversion:", error);
+    }
+  };
+
+  // Calculs pour les statistiques
+  const sourceCounts = {
+    terrain: prospects.filter(p => p.source === "terrain").length,
+    ads: prospects.filter(p => p.source === "ads").length
+  };
+  const statusCounts = {
+    converti: prospects.filter(p => p.status === "converti").length,
+    en_cours: prospects.filter(p => p.status === "en_cours").length
   };
 
   return (
@@ -83,37 +122,39 @@ export function ProspectsPage({ currentUser }) {
               </tr>
             </thead>
             <tbody>
-              {prospects.map(p => (
-                <tr key={p.id}>
-                  <td style={{ fontWeight: 600, color: "var(--text)" }}>{p.name}</td>
-                  <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>
-                    <Icon name="phone" size={12} /> {p.contact}
-                  </td>
-                  <td><span className={`badge ${p.source === "terrain" ? "badge-green" : "badge-blue"}`}>{p.source}</span></td>
-                  <td><span className="badge badge-gray">{p.zone}</span></td>
-                  <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>{p.date || p.createdAt?.substring(0, 10) || "N/A"}</td>
-                  <td>
-                    <span className={`badge ${p.status === "converti" ? "badge-green" : "badge-orange"}`}>
-                      {p.status === "converti" ? "Converti" : "En Cours"}
-                    </span>
-                  </td>
-                  <td>
-                    {p.status === "en_cours" && (
-                      <button className="btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }}>
-                        <Icon name="arrow-right" size={13} />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {prospects.length === 0 && (
-                <tr>
-                  <td colSpan="7">
-                    <div className="empty">Aucun prospect</div>
-                  </td>
-                </tr>
+              {loading ? (
+                <tr><td colSpan="7"><div className="empty">Chargement...</div></td></tr>
+              ) : prospects.length === 0 ? (
+                <tr><td colSpan="7"><div className="empty">Aucun prospect</div></td></tr>
+              ) : (
+                prospects.map(p => (
+                  <tr key={p.id}>
+                    <td style={{ fontWeight: 600, color: "var(--text)" }}>{p.name}</td>
+                    <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>
+                      <Icon name="phone" size={12} /> {p.contact}
+                    </td>
+                    <td><span className={`badge ${p.source === "terrain" ? "badge-green" : "badge-blue"}`}>{p.source}</span></td>
+                    <td><span className="badge badge-gray">{p.zone}</span></td>
+                    <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>{p.date || "N/A"}</td>
+                    <td>
+                      <span className={`badge ${p.status === "converti" ? "badge-green" : "badge-orange"}`}>
+                        {p.status === "converti" ? "Converti" : "En Cours"}
+                      </span>
+                    </td>
+                    <td>
+                      {p.status === "en_cours" && (
+                        <button 
+                          className="btn-secondary" 
+                          style={{ padding: "5px 10px", fontSize: 12 }}
+                          onClick={() => convertToClient(p)}
+                        >
+                          → Client
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
               )}
-            </tbody>
             </tbody>
           </table>
         </div>

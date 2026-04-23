@@ -129,7 +129,7 @@ export function CommercialClients({ currentUser }) {
         </div>
         <div className="form-group">
           <label className="form-label">Contact</label>
-          <input className="form-input" value={form.contact} placeholder="+221 77 XXX XXXX" onChange={e => setForm({ ...form, contact: e.target.value })} />
+          <input className="form-input" value={form.contact} placeholder="+225 77 XXX XXXX" onChange={e => setForm({ ...form, contact: e.target.value })} />
         </div>
         <div className="form-group">
           <label className="form-label">Type</label>
