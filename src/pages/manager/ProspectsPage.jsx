@@ -1,25 +1,57 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { StatCard } from "../../components/common/StatCard";
 import { Modal } from "../../components/common/Modal";
 import { Icon } from "../../components/common/Icon";
 import { Badge } from "../../components/common/Badge";
 import { ZONES } from "../../data/constants";
+import { useProspects } from "../../hooks/useProspects";
 
 export function ProspectsPage({ currentUser }) {
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState({ name: "", contact: "", source: "terrain", zone: ZONES[0] });
-  
-  // Prospects vides au départ
-  const prospects = [];
 
-  const handleAdd = () => {
-    // À implémenter avec Firebase
-    setModal(false);
-    setForm({ name: "", contact: "", source: "terrain", zone: ZONES[0] });
+  const { getAllProspects, addProspect, countBySource, countByStatus } = useProspects();
+  const [prospects, setProspects] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [sourceCounts, setSourceCounts] = useState({ terrain: 0, ads: 0 });
+  const [statusCounts, setStatusCounts] = useState({ en_cours: 0, converti: 0 });
+
+  const loadData = async () => {
+    try {
+      setIsLoading(true);
+      const [prospectsData, src, sts] = await Promise.all([
+        getAllProspects(),
+        countBySource(),
+        countByStatus()
+      ]);
+
+      setProspects(prospectsData || []);
+      setSourceCounts(src);
+      setStatusCounts(sts);
+    } catch (err) {
+      console.error("Error loading prospects:", err);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const convertToClient = (prospect) => {
-    // À implémenter avec Firebase
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleAdd = async () => {
+    try {
+      const newProspect = {
+        ...form,
+        commercialId: currentUser?.id
+      };
+      await addProspect(newProspect);
+      await loadData();
+      setModal(false);
+      setForm({ name: "", contact: "", source: "terrain", zone: ZONES[0] });
+    } catch (error) {
+      console.error("Error adding prospect:", error);
+    }
   };
 
   return (
@@ -37,9 +69,9 @@ export function ProspectsPage({ currentUser }) {
 
       <div className="grid-4" style={{ marginBottom: 24 }}>
         <StatCard label="Total Prospects" value={prospects.length} color="gold" />
-        <StatCard label="Terrain" value={prospects.filter(p => p.source === "terrain").length} color="green" />
-        <StatCard label="Ads" value={prospects.filter(p => p.source === "ads").length} color="blue" />
-        <StatCard label="Convertis" value={prospects.filter(p => p.status === "converti").length} color="purple" />
+        <StatCard label="Terrain" value={sourceCounts.terrain} color="green" />
+        <StatCard label="Ads" value={sourceCounts.ads} color="blue" />
+        <StatCard label="Convertis" value={statusCounts.converti} color="purple" />
       </div>
 
       <div className="card">
@@ -51,6 +83,29 @@ export function ProspectsPage({ currentUser }) {
               </tr>
             </thead>
             <tbody>
+              {prospects.map(p => (
+                <tr key={p.id}>
+                  <td style={{ fontWeight: 600, color: "var(--text)" }}>{p.name}</td>
+                  <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>
+                    <Icon name="phone" size={12} /> {p.contact}
+                  </td>
+                  <td><span className={`badge ${p.source === "terrain" ? "badge-green" : "badge-blue"}`}>{p.source}</span></td>
+                  <td><span className="badge badge-gray">{p.zone}</span></td>
+                  <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>{p.date || p.createdAt?.substring(0, 10) || "N/A"}</td>
+                  <td>
+                    <span className={`badge ${p.status === "converti" ? "badge-green" : "badge-orange"}`}>
+                      {p.status === "converti" ? "Converti" : "En Cours"}
+                    </span>
+                  </td>
+                  <td>
+                    {p.status === "en_cours" && (
+                      <button className="btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }}>
+                        <Icon name="arrow-right" size={13} />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
               {prospects.length === 0 && (
                 <tr>
                   <td colSpan="7">
@@ -58,6 +113,7 @@ export function ProspectsPage({ currentUser }) {
                   </td>
                 </tr>
               )}
+            </tbody>
             </tbody>
           </table>
         </div>

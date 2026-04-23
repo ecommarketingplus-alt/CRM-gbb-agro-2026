@@ -1,27 +1,91 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { StatCard } from "../../components/common/StatCard";
 import { Modal } from "../../components/common/Modal";
 import { Icon } from "../../components/common/Icon";
 import { Badge } from "../../components/common/Badge";
 import { PRODUCTS } from "../../data/constants";
 import { formatCFA } from "../../utils/formats";
+import { useCommandes } from "../../hooks/useCommandes";
+import { useClients } from "../../hooks/useClients";
+import { useAmbassadeurs } from "../../hooks/useAmbassadeurs";
 
 export function CommandesPage({ currentUser }) {
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState({ clientId: "", clientType: "client", productId: "p1", quantite: 1, source: "terrain" });
-  
-  // Commandes vides au départ
-  const commandes = [];
-  const clients = [];
-  const ambassadeurs = [];
 
-  const handleAdd = () => {
-    // À implémenter avec Firebase
-    setModal(false);
+  const { getAllCommandes, addCommande, marquerLivree, countByStatus } = useCommandes();
+  const { getAllClients } = useClients();
+  const { getAllAmbassadeurs } = useAmbassadeurs();
+
+  const [commandes, setCommandes] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [ambassadeurs, setAmbassadeurs] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [statusCounts, setStatusCounts] = useState({ livrée: 0, en_attente: 0 });
+
+  const loadData = async () => {
+    try {
+      setIsLoading(true);
+      const [commandesData, clientsData, ambassadeursData, counts] = await Promise.all([
+        getAllCommandes(),
+        getAllClients(),
+        getAllAmbassadeurs(),
+        countByStatus()
+      ]);
+
+      setCommandes(commandesData || []);
+      setClients(clientsData || []);
+      setAmbassadeurs(ambassadeursData || []);
+      setStatusCounts(counts);
+    } catch (err) {
+      console.error("Error loading data:", err);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const deliver = (id) => {
-    // À implémenter avec Firebase
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleAdd = async () => {
+    try {
+      const product = PRODUCTS.find(p => p.id === form.productId);
+      const montant = (product?.price || 0) * parseInt(form.quantite || 0);
+
+      const newCommande = {
+        clientId: form.clientId,
+        clientType: form.clientType,
+        productId: form.productId,
+        quantite: parseInt(form.quantite),
+        montant,
+        source: form.source,
+        status: "en_attente"
+      };
+
+      await addCommande(newCommande);
+      await loadData();
+      setModal(false);
+      setForm({ clientId: "", clientType: "client", productId: "p1", quantite: 1, source: "terrain" });
+    } catch (error) {
+      console.error("Error adding commande:", error);
+    }
+  };
+
+  const deliver = async (id) => {
+    try {
+      await marquerLivree(id);
+      await loadData();
+    } catch (error) {
+      console.error("Error marking as delivered:", error);
+    }
+  };
+
+  const getClientName = (id, type) => {
+    if (type === "ambassadeur") {
+      return ambassadeurs.find(a => a.id === id)?.name || id;
+    }
+    return clients.find(c => c.id === id)?.name || id;
   };
 
   const allClients = [
@@ -44,8 +108,8 @@ export function CommandesPage({ currentUser }) {
 
       <div className="grid-4" style={{ marginBottom: 24 }}>
         <StatCard label="Total" value={commandes.length} color="gold" />
-        <StatCard label="Livrées" value={commandes.filter(c => c.status === "livrée").length} color="green" />
-        <StatCard label="En Attente" value={commandes.filter(c => c.status === "en_attente").length} color="orange" />
+        <StatCard label="Livrées" value={statusCounts.livrée} color="green" />
+        <StatCard label="En Attente" value={statusCounts.en_attente} color="orange" />
         <StatCard label="CA Total" value={formatCFA(commandes.filter(c => c.status === "livrée").reduce((s, c) => s + c.montant, 0))} color="blue" />
       </div>
 
@@ -59,6 +123,32 @@ export function CommandesPage({ currentUser }) {
               </tr>
             </thead>
             <tbody>
+              {commandes.map(c => {
+                const prod = PRODUCTS.find(p => p.id === c.productId);
+                const clientName = getClientName(c.clientId, c.clientType);
+                return (
+                  <tr key={c.id}>
+                    <td style={{ fontFamily: "Space Mono", fontSize: 12 }}>{c.createdAt?.substring(0, 10) || "N/A"}</td>
+                    <td>{clientName}</td>
+                    <td>{prod?.name || "Produit inconnu"}</td>
+                    <td style={{ textAlign: "center" }}>{c.quantite}</td>
+                    <td style={{ fontFamily: "Space Mono", fontWeight: 600, color: "var(--gold)" }}>{formatCFA(c.montant || 0)}</td>
+                    <td><span className="badge badge-gray">{c.source}</span></td>
+                    <td>
+                      <span className={`badge ${c.status === "livrée" ? "badge-green" : "badge-orange"}`}>
+                        {c.status === "livrée" ? "Livrée" : "En Attente"}
+                      </span>
+                    </td>
+                    <td>
+                      {c.status === "en_attente" && (
+                        <button className="btn-secondary" onClick={() => deliver(c.id)} style={{ padding: "5px 10px", fontSize: 12 }}>
+                          <Icon name="check" size={13} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
               {commandes.length === 0 && (
                 <tr>
                   <td colSpan="8">
