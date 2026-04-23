@@ -1,27 +1,57 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { StatCard } from "../../components/common/StatCard";
 import { Modal } from "../../components/common/Modal";
 import { Icon } from "../../components/common/Icon";
 import { Badge } from "../../components/common/Badge";
 import { ZONES } from "../../data/constants";
+import { useClients } from "../../hooks/useClients";
 
 export function CommercialClients({ currentUser }) {
   const [modal, setModal] = useState(false);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState({ name: "", contact: "", type: "grossiste_cash", zone: ZONES[0] });
-  
-  // Clients vides au départ
-  const clients = [];
 
-  const filtered = clients.filter(c => 
-    c.name.toLowerCase().includes(search.toLowerCase()) || 
+  const { loading, error, getClientsByCommercial, addClient, deleteClient, countByType } = useClients();
+  const [clients, setClients] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [counts, setCounts] = useState({ grossiste_cash: 0, particulier: 0 });
+
+  const loadData = async () => {
+    try {
+      setIsLoading(true);
+      const data = await getClientsByCommercial(currentUser?.id);
+      setClients(data || []);
+      const typeCounts = await countByType();
+      setCounts(typeCounts);
+    } catch (err) {
+      console.error("Error loading clients:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [currentUser?.id]);
+
+  const filtered = clients.filter(c =>
+    c.name.toLowerCase().includes(search.toLowerCase()) ||
     c.contact.includes(search)
   );
 
-  const handleAdd = () => {
-    // À implémenter avec Firebase
-    setModal(false);
-    setForm({ name: "", contact: "", type: "grossiste_cash", zone: ZONES[0] });
+  const handleAdd = async () => {
+    try {
+      const newClient = {
+        ...form,
+        commercialId: currentUser?.id
+      };
+      await addClient(newClient);
+      await loadData();
+      setModal(false);
+      setForm({ name: "", contact: "", type: "grossiste_cash", zone: ZONES[0] });
+    } catch (error) {
+      console.error("Error adding client:", error);
+    }
   };
 
   return (
@@ -39,8 +69,8 @@ export function CommercialClients({ currentUser }) {
 
       <div className="grid-3" style={{ marginBottom: 20 }}>
         <StatCard label="Total Clients" value={clients.length} color="gold" />
-        <StatCard label="Grossistes Cash" value={clients.filter(c => c.type === "grossiste_cash").length} color="blue" />
-        <StatCard label="Particuliers" value={clients.filter(c => c.type === "particulier").length} color="purple" />
+        <StatCard label="Grossistes Cash" value={counts.grossiste_cash} color="blue" />
+        <StatCard label="Particuliers" value={counts.particulier} color="purple" />
       </div>
 
       <div className="card">

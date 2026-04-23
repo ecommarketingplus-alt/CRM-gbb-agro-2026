@@ -1,29 +1,69 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { StatCard } from "../../components/common/StatCard";
 import { ProgressRing } from "../../components/common/ProgressRing";
 import { Icon } from "../../components/common/Icon";
 import { PRODUCTS } from "../../data/constants";
 import { formatCFA } from "../../utils/formats";
+import { useCommandes } from "../../hooks/useCommandes";
+import { useProspects } from "../../hooks/useProspects";
+import { useClients } from "../../hooks/useClients";
+import { useAmbassadeurs } from "../../hooks/useAmbassadeurs";
+import { useZones } from "../../hooks/useZones";
 
 export function CommercialDashboard({ currentUser }) {
   const OBJECTIF = 100000000;
-  
-  // Données vides au départ
-  const commandes = [];
-  const prospects = [];
-  const clients = [];
-  const ambassadeurs = [];
-  const commercialZones = [];
 
-  const myCommandes = commandes.filter(c => c.commercialId === currentUser?.id && c.status === "livrée");
+  const { getAllCommandes } = useCommandes();
+  const { getProspectsByCommercial } = useProspects();
+  const { getClientsByCommercial } = useClients();
+  const { getAmbassadeursByCommercial } = useAmbassadeurs();
+  const { getZonesByCommercial } = useZones();
+
+  const [commandes, setCommandes] = useState([]);
+  const [prospects, setProspects] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [ambassadeurs, setAmbassadeurs] = useState([]);
+  const [commercialZones, setCommercialZones] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const loadData = async () => {
+    try {
+      setIsLoading(true);
+      const [commandesData, prospectsData, clientsData, ambassadeursData, zonesData] = await Promise.all([
+        getAllCommandes(),
+        getProspectsByCommercial(currentUser?.id),
+        getClientsByCommercial(currentUser?.id),
+        getAmbassadeursByCommercial(currentUser?.id),
+        getZonesByCommercial(currentUser?.id)
+      ]);
+
+      // Filtrer les commandes pour ce commercial
+      const myCommandes = (commandesData || []).filter(c => c.commercialId === currentUser?.id);
+      setCommandes(myCommandes);
+      setProspects(prospectsData || []);
+      setClients(clientsData || []);
+      setAmbassadeurs(ambassadeursData || []);
+      setCommercialZones(zonesData || []);
+    } catch (err) {
+      console.error("Error loading data:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [currentUser?.id]);
+
+  const myCommandes = commandes.filter(c => c.status === "livrée");
   const myCA = myCommandes.reduce((s, c) => s + c.montant, 0);
   const myCAWeek = 0;
   const myCAMonth = 0;
-  const myProspects = prospects.filter(p => p.commercialId === currentUser?.id);
+  const myProspects = prospects;
   const myProspectsWeek = 0;
-  const myClients = clients.filter(c => c.commercialId === currentUser?.id);
-  const myAmbs = ambassadeurs.filter(a => a.commercialId === currentUser?.id);
-  const myZones = [...new Set(commercialZones.filter(z => z.commercialId === currentUser?.id).map(z => z.zone))];
+  const myClients = clients;
+  const myAmbs = ambassadeurs;
+  const myZones = [...new Set((commercialZones || []).map(z => z.zone))];
 
   const pctObjectif = Math.min((myCA / OBJECTIF) * 100, 100);
 
